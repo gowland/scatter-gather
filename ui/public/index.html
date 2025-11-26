@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Search - Distributed System</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="container">
+                <div class="header-content">
+                    <div class="logo">
+                        <i class="fas fa-search"></i>
+                        <h1>Document Search</h1>
+                    </div>
+                    <div class="system-info">
+                        <div class="instance-info" id="instanceInfo">
+                            <i class="fas fa-server"></i>
+                            <span>Load Balanced System</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="container">
+                <!-- Search Section -->
+                <section class="search-section">
+                    <div class="search-container">
+                        <div class="search-header">
+                            <h2>Search Documents</h2>
+                            <p>Search across distributed document instances</p>
+                        </div>
+                        
+                        <form class="search-form" id="searchForm">
+                            <div class="search-input-group">
+                                <div class="search-input-wrapper">
+                                    <i class="fas fa-search search-icon"></i>
+                                    <input 
+                                        type="text" 
+                                        id="searchInput" 
+                                        placeholder="Enter search terms (e.g., docker, testing, patterns)..."
+                                        autocomplete="off"
+                                    >
+                                    <button type="button" class="clear-btn" id="clearBtn" title="Clear search">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                                <button type="submit" class="search-btn" id="searchBtn">
+                                    <i class="fas fa-search"></i>
+                                    Search
+                                </button>
+                            </div>
+                            <div class="search-options">
+                                <label class="checkbox-label">
+                                    <input type="checkbox" id="exactMatch">
+                                    <span class="checkmark"></span>
+                                    Exact match
+                                </label>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- Navigation Tabs -->
+                <nav class="nav-tabs">
+                    <button class="tab-btn active" data-tab="search">
+                        <i class="fas fa-search"></i>
+                        Search Results
+                    </button>
+                    <button class="tab-btn" data-tab="documents">
+                        <i class="fas fa-file-text"></i>
+                        All Documents
+                    </button>
+                    <button class="tab-btn" data-tab="health">
+                        <i class="fas fa-heartbeat"></i>
+                        System Health
+                    </button>
+                </nav>
+
+                <!-- Content Sections -->
+                <div class="content-wrapper">
+                    <!-- Search Results Tab -->
+                    <section id="searchTab" class="tab-content active">
+                        <div class="results-header" id="resultsHeader" style="display: none;">
+                            <div class="results-meta">
+                                <span class="results-count" id="resultsCount"></span>
+                                <span class="served-by" id="servedBy"></span>
+                            </div>
+                            <div class="results-actions">
+                                <button class="btn-secondary" id="exportResults">
+                                    <i class="fas fa-download"></i>
+                                    Export
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="results-container" id="resultsContainer">
+                            <div class="welcome-message">
+                                <div class="welcome-icon">
+                                    <i class="fas fa-search"></i>
+                                </div>
+                                <h3>Welcome to Document Search</h3>
+                                <p>Enter a search term above to find relevant documents across our distributed system.</p>
+                                <div class="search-examples">
+                                    <p>Try searching for:</p>
+                                    <div class="example-tags">
+                                        <span class="example-tag" data-query="docker">docker</span>
+                                        <span class="example-tag" data-query="testing">testing</span>
+                                        <span class="example-tag" data-query="microservices">microservices</span>
+                                        <span class="example-tag" data-query="security">security</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="loading-spinner" id="loadingSpinner" style="display: none;">
+                            <div class="spinner"></div>
+                            <span>Searching...</span>
+                        </div>
+                    </section>
+
+                    <!-- Documents Tab -->
+                    <section id="documentsTab" class="tab-content">
+                        <div class="documents-header">
+                            <h3>All Documents</h3>
+                            <div class="documents-actions">
+                                <button class="btn-primary" id="loadDocuments">
+                                    <i class="fas fa-refresh"></i>
+                                    Refresh
+                                </button>
+                            </div>
+                        </div>
+                        <div class="documents-container" id="documentsContainer">
+                            <div class="info-message">
+                                <i class="fas fa-info-circle"></i>
+                                Click "Refresh" to load all documents from the system
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Health Tab -->
+                    <section id="healthTab" class="tab-content">
+                        <div class="health-header">
+                            <h3>System Health</h3>
+                            <button class="btn-primary" id="checkHealth">
+                                <i class="fas fa-refresh"></i>
+                                Check Health
+                            </button>
+                        </div>
+                        <div class="health-container" id="healthContainer">
+                            <div class="info-message">
+                                <i class="fas fa-info-circle"></i>
+                                Click "Check Health" to view system status
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+
+        <!-- Error Toast -->
+        <div class="toast error-toast" id="errorToast">
+            <i class="fas fa-exclamation-triangle"></i>
+            <span class="toast-message"></span>
+            <button class="toast-close" onclick="closeToast()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Success Toast -->
+        <div class="toast success-toast" id="successToast">
+            <i class="fas fa-check-circle"></i>
+            <span class="toast-message"></span>
+            <button class="toast-close" onclick="closeToast()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

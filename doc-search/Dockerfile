@@ -1,5 +1,8 @@
 FROM node:18-alpine
 
+LABEL maintainer="scatter-gather-project"
+LABEL project="scatter-gather-doc-search"
+
 WORKDIR /app
 
 # Copy package.json and install dependencies

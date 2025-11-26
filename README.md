@@ -1,16 +1,17 @@
-# Load Balancing Toy
+# Scatter-Gather Document Search
 
-A containerized load balancing demonstration using multiple document search services with separate data stores.
+A containerized distributed document search system with load balancing and a modern web UI.
 
 ## Project Description
 
-This project simulates true load balancing by spinning up 3 independent document search instances, each with its own Redis database containing different subsets of documents. An NGINX reverse proxy distributes incoming requests across the instances using round-robin load balancing.
+This project demonstrates a distributed document search architecture with separate UI and API services. It includes 3 independent document search instances, each with its own Redis database, plus a dedicated UI container. An NGINX reverse proxy handles routing between the UI and load-balanced API services.
 
 ## Architecture
 
-- **3 Redis instances** with RediSearch module (ports 6379, 6380, 6381)
-- **3 Node.js search services** (each connected to its dedicated Redis instance)
-- **NGINX load balancer** (port 8080) distributing requests
+- **UI Container** - Modern web interface (port 3010)
+- **3 Redis instances** with RediSearch module (ports 6389, 6390, 6391)  
+- **3 Node.js API services** (each connected to its dedicated Redis instance)
+- **NGINX load balancer** (port 8090) routing UI and API requests
 - **Identical document datasets** - each instance contains all documents for true redundancy
 
 ## Features
@@ -33,26 +34,35 @@ This project simulates true load balancing by spinning up 3 independent document
    docker-compose up --build
    ```
 
-3. **Test the setup:**
-   - Search: `http://localhost:8080/search?q=docker`
-   - List documents: `http://localhost:8080/documents`
-   - Health check: `http://localhost:8080/health`
+3. **Access the system:**
+   - **Web UI**: `http://localhost:8090` (complete search interface)
+   - **API Search**: `http://localhost:8090/api/search?q=docker`
+   - **API Documents**: `http://localhost:8090/api/documents`
+   - **API Health**: `http://localhost:8090/api/health`
 
-## API Endpoints
+## Services & Ports
 
-- **Search**: `GET /search?q=<query>` - Search across documents
-- **Documents**: `GET /documents` - List documents in the responding instance
-- **Health**: `GET /health` - Service health and instance information
+### External Access Points
+- **UI**: `http://localhost:3010` (direct UI access)
+- **Load Balancer**: `http://localhost:8090` (main entry point)
+- **Redis Instances**: `localhost:6389`, `localhost:6390`, `localhost:6391`
+
+### API Endpoints
+- **Search**: `GET /api/search?q=<query>` - Search across documents
+- **Documents**: `GET /api/documents` - List documents in the responding instance  
+- **Health**: `GET /api/health` - Service health and instance information
 
 ## Testing Load Balancing
 
-Make multiple requests to see different instances responding:
+### Using the Web UI
+Open `http://localhost:8090` and use the search interface to see different instances responding.
 
+### Using API calls
 ```bash
 # Multiple searches will hit different instances
-curl "http://localhost:8080/search?q=test"
-curl "http://localhost:8080/documents" 
-curl "http://localhost:8080/health"
+curl "http://localhost:8090/api/search?q=test"
+curl "http://localhost:8090/api/documents" 
+curl "http://localhost:8090/api/health"
 ```
 
 Each response includes:
