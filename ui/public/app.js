@@ -148,7 +148,8 @@ class DocumentSearchApp {
         const results = this.parseRedisSearchResults(data.results);
         
         // Update results header
-        this.resultsCount.textContent = `${results.length} result${results.length !== 1 ? 's' : ''} for "${query}"`;
+        const highlightingText = data.highlighting ? ' with highlighting' : '';
+        this.resultsCount.textContent = `${results.length} result${results.length !== 1 ? 's' : ''} for "${query}"${highlightingText}`;
         this.servedBy.textContent = `Served by ${data.servedBy} (${data.documentsInIndex} docs)`;
         this.resultsHeader.style.display = 'flex';
         
@@ -198,16 +199,44 @@ class DocumentSearchApp {
     }
 
     createResultHTML(result) {
-        const truncatedContent = result.content.length > 300 
-            ? result.content.substring(0, 300) + '...'
-            : result.content;
+        // Check if content contains highlighting markup
+        const hasHighlighting = result.content.includes('<mark>') && result.content.includes('</mark>');
+        const hasTitleHighlighting = result.title.includes('<mark>') && result.title.includes('</mark>');
+        
+        // For highlighted content, truncate more carefully to preserve markup
+        let displayContent = result.content;
+        if (hasHighlighting) {
+            // If content is too long, try to show highlighted portions
+            if (result.content.length > 300) {
+                const markIndex = result.content.indexOf('<mark>');
+                if (markIndex !== -1) {
+                    // Show context around the highlighted term
+                    const start = Math.max(0, markIndex - 150);
+                    const end = Math.min(result.content.length, markIndex + 300);
+                    displayContent = (start > 0 ? '...' : '') + 
+                                   result.content.substring(start, end) + 
+                                   (end < result.content.length ? '...' : '');
+                } else {
+                    displayContent = result.content.substring(0, 300) + '...';
+                }
+            }
+        } else {
+            // No highlighting, truncate normally and escape
+            displayContent = result.content.length > 300 
+                ? result.content.substring(0, 300) + '...'
+                : result.content;
+            displayContent = this.escapeHtml(displayContent);
+        }
+        
+        // Handle title highlighting
+        const displayTitle = hasTitleHighlighting ? result.title : this.escapeHtml(result.title);
             
         return `
             <div class="result-item">
                 <div class="result-header">
-                    <div class="result-title">${this.escapeHtml(result.title)}</div>
+                    <div class="result-title">${displayTitle}</div>
                 </div>
-                <div class="result-content">${this.escapeHtml(truncatedContent)}</div>
+                <div class="result-content">${displayContent}</div>
                 <div class="result-meta">
                     <span><i class="fas fa-file"></i> ${result.id}</span>
                     <span><i class="fas fa-server"></i> ${result.instance}</span>

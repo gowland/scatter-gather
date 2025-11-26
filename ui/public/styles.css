@@ -683,3 +683,40 @@ body {
         min-width: auto;
     }
 }
+
+/* Search Result Highlighting */
+mark {
+    background: linear-gradient(120deg, #f6e05e 0%, #ffd89b 100%);
+    color: #2d3748;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    border: 1px solid rgba(246, 224, 94, 0.3);
+}
+
+.result-title mark {
+    background: linear-gradient(120deg, #68d391 0%, #9ae6b4 100%);
+    color: #1a202c;
+    font-weight: 700;
+}
+
+/* Enhanced highlight visibility in dark content */
+.result-content mark {
+    animation: highlightPulse 2s ease-in-out;
+}
+
+@keyframes highlightPulse {
+    0% { 
+        background: linear-gradient(120deg, #fef08a 0%, #fde047 100%);
+        transform: scale(1.02);
+    }
+    50% { 
+        background: linear-gradient(120deg, #f6e05e 0%, #ffd89b 100%);
+        transform: scale(1);
+    }
+    100% { 
+        background: linear-gradient(120deg, #f6e05e 0%, #ffd89b 100%);
+        transform: scale(1);
+    }
+}

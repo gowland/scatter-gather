@@ -86,7 +86,10 @@ app.get('/search', async (req, res) => {
   console.log(`[${instanceId}] Processing search query: ${query}`);
 
   try {
-    const results = await redis.call('FT.SEARCH', 'idx', query);
+    // Use HIGHLIGHT feature to highlight matching terms in search results
+    const results = await redis.call('FT.SEARCH', 'idx', query, 
+      'HIGHLIGHT', 'FIELDS', '2', 'title', 'content',
+      'TAGS', '<mark>', '</mark>');
     
     // Get document count for this instance
     const docCount = await redis.call('FT.INFO', 'idx');
@@ -96,7 +99,9 @@ app.get('/search', async (req, res) => {
       results,
       servedBy: instanceId,
       documentsInIndex: numDocs,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      searchQuery: query,
+      highlighting: true
     });
   } catch (err) {
     console.error(`[${instanceId}] Search error:`, err.message);
