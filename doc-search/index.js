@@ -2,10 +2,31 @@ const express = require('express');
 const Redis = require('ioredis');
 
 const app = express();
+
+// Create connections to all Redis instances for scatter-gather search
 const redis = new Redis({
   host: process.env.REDIS_HOST || 'redisearch',
   port: 6379
 });
+
+// Additional connections to other Redis instances for scatter-gather
+const allRedisInstances = [
+  { 
+    name: 'sg-redis-1', 
+    client: new Redis({ host: 'sg-redis-1', port: 6379 }),
+    instanceId: '1'
+  },
+  { 
+    name: 'sg-redis-2', 
+    client: new Redis({ host: 'sg-redis-2', port: 6379 }),
+    instanceId: '2'
+  },
+  { 
+    name: 'sg-redis-3', 
+    client: new Redis({ host: 'sg-redis-3', port: 6379 }),
+    instanceId: '3'
+  }
+];
 
 // Generate a unique instance ID for this service
 const instanceNumber = process.env.INSTANCE_ID || Math.floor(Math.random() * 1000);
@@ -83,54 +104,164 @@ app.get('/search', async (req, res) => {
     await new Promise(resolve => setTimeout(resolve, responseDelay));
   }
 
-  console.log(`[${instanceId}] Processing search query: ${query}`);
+  console.log(`[${instanceId}] Processing scatter-gather search query: ${query}`);
 
   try {
-    // Use HIGHLIGHT feature to highlight matching terms in search results
-    const results = await redis.call('FT.SEARCH', 'idx', query, 
-      'HIGHLIGHT', 'FIELDS', '2', 'title', 'content',
-      'TAGS', '<mark>', '</mark>');
+    // Scatter: Query all Redis instances in parallel
+    const searchPromises = allRedisInstances.map(async (instance) => {
+      try {
+        const results = await instance.client.call('FT.SEARCH', 'idx', query, 
+          'HIGHLIGHT', 'FIELDS', '2', 'title', 'content',
+          'TAGS', '<mark>', '</mark>');
+        
+        const docCount = await instance.client.call('FT.INFO', 'idx');
+        const numDocs = docCount[docCount.indexOf('num_docs') + 1];
+        
+        return {
+          instanceId: instance.instanceId,
+          instanceName: instance.name,
+          results: results,
+          documentsInIndex: numDocs,
+          success: true
+        };
+      } catch (err) {
+        console.error(`[${instanceId}] Search error on ${instance.name}:`, err.message);
+        return {
+          instanceId: instance.instanceId,
+          instanceName: instance.name,
+          results: [0], // Empty result set
+          documentsInIndex: 0,
+          error: err.message,
+          success: false
+        };
+      }
+    });
+
+    const instanceResults = await Promise.all(searchPromises);
+
+    // Gather: Combine results from all instances
+    let totalResults = 0;
+    const combinedResults = [0]; // Start with count placeholder
+    let totalDocsInAllInstances = 0;
+    const instanceStats = [];
+
+    instanceResults.forEach(instanceResult => {
+      if (instanceResult.success && instanceResult.results.length > 1) {
+        const instanceCount = instanceResult.results[0];
+        totalResults += instanceCount;
+        totalDocsInAllInstances += parseInt(instanceResult.documentsInIndex);
+        
+        // Add all results except the count (skip index 0)
+        for (let i = 1; i < instanceResult.results.length; i++) {
+          combinedResults.push(instanceResult.results[i]);
+        }
+
+        instanceStats.push({
+          instanceId: instanceResult.instanceId,
+          instanceName: instanceResult.instanceName,
+          resultCount: instanceCount,
+          documentsInIndex: instanceResult.documentsInIndex
+        });
+      } else {
+        instanceStats.push({
+          instanceId: instanceResult.instanceId,
+          instanceName: instanceResult.instanceName,
+          resultCount: 0,
+          documentsInIndex: instanceResult.documentsInIndex,
+          error: instanceResult.error
+        });
+      }
+    });
+
+    // Update the total count at the beginning
+    combinedResults[0] = totalResults;
     
-    // Get document count for this instance
-    const docCount = await redis.call('FT.INFO', 'idx');
-    const numDocs = docCount[docCount.indexOf('num_docs') + 1];
+    console.log(`[${instanceId}] Scatter-gather complete: ${totalResults} results from ${instanceStats.length} instances`);
     
     res.json({ 
-      results,
+      results: combinedResults,
       servedBy: instanceId,
-      documentsInIndex: numDocs,
+      documentsInIndex: totalDocsInAllInstances,
       timestamp: new Date().toISOString(),
       searchQuery: query,
-      highlighting: true
+      highlighting: true,
+      scatterGather: {
+        totalInstances: allRedisInstances.length,
+        instanceStats: instanceStats,
+        totalResults: totalResults
+      }
     });
   } catch (err) {
-    console.error(`[${instanceId}] Search error:`, err.message);
+    console.error(`[${instanceId}] Scatter-gather search error:`, err.message);
     res.status(500).json({ error: err.message });
   }
 });
 
-// Add an endpoint to list all documents in this instance
+// Add an endpoint to list all documents across all instances (scatter-gather)
 app.get('/documents', async (req, res) => {
   try {
-    const keys = await redis.keys('doc:*');
-    const documents = [];
-    
-    for (const key of keys) {
-      const doc = await redis.hgetall(key);
-      documents.push({
-        id: key,
-        title: doc.title,
-        instance: doc.instance
+    console.log(`[${instanceId}] Gathering documents from all instances`);
+
+    const documentPromises = allRedisInstances.map(async (instance) => {
+      try {
+        const keys = await instance.client.keys('doc:*');
+        const documents = [];
+        
+        for (const key of keys) {
+          const doc = await instance.client.hgetall(key);
+          documents.push({
+            id: key,
+            title: doc.title,
+            instance: doc.instance || instance.instanceId
+          });
+        }
+        
+        return {
+          instanceId: instance.instanceId,
+          instanceName: instance.name,
+          documents: documents,
+          success: true
+        };
+      } catch (err) {
+        console.error(`[${instanceId}] Error listing documents from ${instance.name}:`, err.message);
+        return {
+          instanceId: instance.instanceId,
+          instanceName: instance.name,
+          documents: [],
+          error: err.message,
+          success: false
+        };
+      }
+    });
+
+    const instanceResults = await Promise.all(documentPromises);
+
+    // Combine all documents from all instances
+    const allDocuments = [];
+    const instanceStats = [];
+
+    instanceResults.forEach(instanceResult => {
+      allDocuments.push(...instanceResult.documents);
+      instanceStats.push({
+        instanceId: instanceResult.instanceId,
+        instanceName: instanceResult.instanceName,
+        documentCount: instanceResult.documents.length,
+        success: instanceResult.success,
+        error: instanceResult.error
       });
-    }
-    
+    });
+
     res.json({
       servedBy: instanceId,
-      totalDocuments: documents.length,
-      documents: documents
+      totalDocuments: allDocuments.length,
+      documents: allDocuments,
+      scatterGather: {
+        totalInstances: allRedisInstances.length,
+        instanceStats: instanceStats
+      }
     });
   } catch (err) {
-    console.error(`[${instanceId}] Error listing documents:`, err.message);
+    console.error(`[${instanceId}] Error in scatter-gather document listing:`, err.message);
     res.status(500).json({ error: err.message });
   }
 });

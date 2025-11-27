@@ -150,7 +150,15 @@ class DocumentSearchApp {
         // Update results header
         const highlightingText = data.highlighting ? ' with highlighting' : '';
         this.resultsCount.textContent = `${results.length} result${results.length !== 1 ? 's' : ''} for "${query}"${highlightingText}`;
-        this.servedBy.textContent = `Served by ${data.servedBy} (${data.documentsInIndex} docs)`;
+        
+        // Show scatter-gather information if available
+        if (data.scatterGather) {
+            const activeInstances = data.scatterGather.instanceStats.filter(stat => stat.resultCount > 0).length;
+            this.servedBy.textContent = `Scatter-gather from ${activeInstances}/${data.scatterGather.totalInstances} instances (${data.documentsInIndex} total docs)`;
+        } else {
+            this.servedBy.textContent = `Served by ${data.servedBy} (${data.documentsInIndex} docs)`;
+        }
+        
         this.resultsHeader.style.display = 'flex';
         
         // Display results
@@ -381,10 +389,19 @@ class DocumentSearchApp {
             </div>
         `).join('');
         
+        let headerInfo = `<strong>Served by:</strong> ${data.servedBy} | <strong>Total Documents:</strong> ${data.totalDocuments}`;
+        
+        // Show scatter-gather statistics if available
+        if (data.scatterGather && data.scatterGather.instanceStats) {
+            const instanceBreakdown = data.scatterGather.instanceStats.map(stat => 
+                `Instance ${stat.instanceId}: ${stat.documentCount} docs`
+            ).join(', ');
+            headerInfo += `<br><strong>Distribution:</strong> ${instanceBreakdown}`;
+        }
+
         this.documentsContainer.innerHTML = `
             <div style="margin-bottom: 1rem; padding: 1rem; background: #f7fafc; border-radius: 8px;">
-                <strong>Served by:</strong> ${data.servedBy} | 
-                <strong>Total Documents:</strong> ${data.totalDocuments}
+                ${headerInfo}
             </div>
             ${documentsHTML}
         `;

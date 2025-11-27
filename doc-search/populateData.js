@@ -23,12 +23,20 @@ async function populateInstance() {
     const docsDir = path.join(__dirname, 'docs');
     const files = fs.readdirSync(docsDir).filter(file => file.endsWith('.md'));
     
-    // Each instance gets ALL documents (identical replicas)
-    console.log(`[Instance ${instanceId}] Processing all ${files.length} documents`);
+    // Distribute documents across instances (scatter pattern)
+    const totalInstances = 3;
+    const instanceNumber = parseInt(instanceId);
+    const documentsForInstance = files.filter((file, index) => {
+      // Distribute documents using modulo to ensure even distribution
+      return (index % totalInstances) === (instanceNumber - 1);
+    });
     
-    // Index all documents for this instance
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
+    console.log(`[Instance ${instanceId}] Processing ${documentsForInstance.length} of ${files.length} total documents`);
+    console.log(`[Instance ${instanceId}] Document list: ${documentsForInstance.join(', ')}`);
+    
+    // Index only the documents assigned to this instance
+    for (let i = 0; i < documentsForInstance.length; i++) {
+      const file = documentsForInstance[i];
       const filePath = path.join(docsDir, file);
       const content = fs.readFileSync(filePath, 'utf8');
       const html = md.render(content);
@@ -44,7 +52,7 @@ async function populateInstance() {
       console.log(`[Instance ${instanceId}] Indexed: ${file}`);
     }
     
-    console.log(`[Instance ${instanceId}] Successfully indexed ${files.length} documents`);
+    console.log(`[Instance ${instanceId}] Successfully indexed ${documentsForInstance.length} documents`);
     
   } catch (err) {
     if (err.message.includes('Index already exists')) {
