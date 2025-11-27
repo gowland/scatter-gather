@@ -1,23 +1,31 @@
 # Document Search Service
 
-A containerized document search service built with Node.js, Express, and Redis with RediSearch module. This service provides full-text search capabilities across a collection of software development documentation.
+A containerized document search service implementing the **scatter-gather pattern** built with Node.js, Express, and Redis with RediSearch module. This service provides distributed full-text search capabilities across partitioned software development documentation.
 
 ## Features
 
-- **Full-text search** using Redis RediSearch module
+- **Scatter-gather search pattern** - queries all Redis instances and combines results
+- **Document partitioning** - documents distributed evenly across 3 Redis instances
+- **Search result highlighting** - matching terms wrapped in `<mark>` tags
+- **Parallel query execution** - simultaneous searches across all data partitions
+- **Full-text search** using Redis RediSearch module with highlighting
 - **Markdown document processing** with HTML conversion
-- **Load-balanced architecture** with multiple identical instances
-- **Health monitoring** and service discovery endpoints
-- **Automatic data population** on service startup
-- **RESTful API** for search and document management
+- **Fault-tolerant architecture** - continues working with partial Redis failures
+- **Load-balanced architecture** with multiple search service instances
+- **Health monitoring** and distributed document listing endpoints
+- **Automatic data population** - each instance loads its assigned document partition
+- **RESTful API** for distributed search and document management
 
 ## Architecture
 
-The service consists of:
-- **Express.js API server** handling HTTP requests
-- **Redis with RediSearch** for indexing and searching documents
-- **Automatic index creation** and document population
-- **Multiple service instances** for load balancing and redundancy
+The service implements a **scatter-gather pattern** consisting of:
+- **Express.js API server** handling HTTP requests and coordinating distributed searches
+- **3 Redis instances with RediSearch** - each containing 1/3 of the documents (6 documents each)
+- **Scatter-gather search coordinator** - queries all Redis instances in parallel
+- **Result aggregation engine** - combines and formats results from multiple instances
+- **Automatic index creation** and partitioned document population
+- **Multiple service instances** for load balancing and high availability
+- **Connection pooling** to all Redis instances for optimal performance
 
 ## Document Collection
 
@@ -43,7 +51,7 @@ The service indexes 18 software development documents covering:
 
 ## API Endpoints
 
-### Search Documents
+### Search Documents (Scatter-Gather)
 ```http
 GET /search?q=<query>
 ```
@@ -56,11 +64,37 @@ GET /search?q=<query>
   "results": [...],
   "servedBy": "doc-search-1",
   "documentsInIndex": 18,
-  "timestamp": "2025-11-20T20:29:35.056Z"
+  "timestamp": "2025-11-27T20:29:35.056Z",
+  "searchQuery": "docker",
+  "highlighting": true,
+  "scatterGather": {
+    "totalInstances": 3,
+    "instanceStats": [
+      {
+        "instanceId": "1",
+        "instanceName": "sg-redis-1",
+        "resultCount": 1,
+        "documentsInIndex": 6
+      },
+      {
+        "instanceId": "2", 
+        "instanceName": "sg-redis-2",
+        "resultCount": 1,
+        "documentsInIndex": 6
+      },
+      {
+        "instanceId": "3",
+        "instanceName": "sg-redis-3", 
+        "resultCount": 2,
+        "documentsInIndex": 6
+      }
+    ],
+    "totalResults": 4
+  }
 }
 ```
 
-### List All Documents
+### List All Documents (Scatter-Gather)
 ```http
 GET /documents
 ```
@@ -73,9 +107,42 @@ GET /documents
     {
       "id": "doc:agile-development",
       "title": "agile development",
+      "instance": "1"
+    },
+    {
+      "id": "doc:api-design", 
+      "title": "api design",
       "instance": "2"
+    },
+    {
+      "id": "doc:cloud-computing-fundamentals",
+      "title": "cloud computing fundamentals", 
+      "instance": "3"
     }
-  ]
+  ],
+  "scatterGather": {
+    "totalInstances": 3,
+    "instanceStats": [
+      {
+        "instanceId": "1",
+        "instanceName": "sg-redis-1",
+        "documentCount": 6,
+        "success": true
+      },
+      {
+        "instanceId": "2",
+        "instanceName": "sg-redis-2", 
+        "documentCount": 6,
+        "success": true
+      },
+      {
+        "instanceId": "3",
+        "instanceName": "sg-redis-3",
+        "documentCount": 6, 
+        "success": true
+      }
+    ]
+  }
 }
 ```
 
@@ -301,13 +368,44 @@ docker-compose logs -f load-balancer
 Invoke-WebRequest -Uri "http://localhost:8080/search?q=test" -Method GET | Select-Object Headers
 ```
 
+## Scatter-Gather Implementation
+
+### Document Partitioning
+- Documents are distributed using modulo arithmetic: `(documentIndex % 3) === (instanceId - 1)`
+- Each Redis instance gets exactly 6 out of 18 total documents
+- Instance 1: Documents 0, 3, 6, 9, 12, 15
+- Instance 2: Documents 1, 4, 7, 10, 13, 16  
+- Instance 3: Documents 2, 5, 8, 11, 14, 17
+
+### Search Process
+1. **Request Received**: Search service receives query from load balancer
+2. **Scatter Phase**: Service simultaneously queries all 3 Redis instances using `Promise.all`
+3. **Parallel Execution**: Each Redis instance searches its 6-document partition
+4. **Gather Phase**: Results are collected and aggregated
+5. **Result Combination**: Search results are merged maintaining RediSearch format
+6. **Response**: Combined results returned with scatter-gather metadata
+
+### Fault Tolerance
+- Individual Redis instance failures don't break the system
+- Partial results returned when some instances are unavailable
+- Error handling preserves successful results from available instances
+- Instance statistics show which partitions contributed to results
+
+### Performance Characteristics
+- **Parallel Processing**: All partitions searched simultaneously
+- **Network Efficiency**: Connection pooling to all Redis instances
+- **Scalability**: Linear scaling by adding more Redis partitions
+- **Load Distribution**: Requests balanced across search service instances
+- **Cache Optimization**: Short cache times (5s) for fresh distributed results
+
 ## Service Behavior
 
-- **Startup**: Waits for Redis availability, creates search index, populates documents
-- **Search**: Uses Redis FT.SEARCH for full-text queries across document content
-- **Logging**: Includes instance ID in all log messages for debugging
-- **Error Handling**: Graceful error responses with appropriate HTTP status codes
-- **Health**: Continuous health monitoring via dedicated endpoint
-- **Caching**: Nginx caches responses for 10 seconds to improve performance
-- **Load Balancing**: Nginx distributes requests across healthy service instances
+- **Startup**: Waits for all Redis instances, creates search indexes, populates partitioned documents
+- **Search**: Uses scatter-gather pattern with Redis FT.SEARCH across all partitions
+- **Highlighting**: Preserves `<mark>` tags from RediSearch across distributed results
+- **Logging**: Includes instance ID and scatter-gather statistics in all log messages
+- **Error Handling**: Graceful degradation with partial results when instances fail
+- **Health**: Monitors health of all Redis connections and reports aggregate status
+- **Caching**: Nginx caches responses for 5 seconds (reduced for distributed freshness)
+- **Load Balancing**: Nginx distributes requests across healthy search service instances  
 - **Auto-Recovery**: Docker automatically restarts failed containers
